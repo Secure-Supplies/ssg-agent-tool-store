@@ -1,0 +1,58 @@
+{
+  "store_name": "SSG Agent Tool Store",
+  "version": "1.0.0",
+  "transports": [
+    "stdio",
+    "streamable-http"
+  ],
+  "tools": [
+    {
+      "name": "tool_extract_url_metadata",
+      "tier": "free_native",
+      "requires_api_key": false,
+      "read_only": true
+    },
+    {
+      "name": "tool_clean_and_chunk_text",
+      "tier": "free_native",
+      "requires_api_key": false,
+      "read_only": true
+    },
+    {
+      "name": "tool_validate_and_format_json",
+      "tier": "free_native",
+      "requires_api_key": false,
+      "read_only": true
+    },
+    {
+      "name": "tool_parse_public_rss_feed",
+      "tier": "free_native",
+      "requires_api_key": false,
+      "read_only": true
+    },
+    {
+      "name": "tool_clean_tracking_url",
+      "tier": "free_native",
+      "requires_api_key": false,
+      "read_only": true
+    },
+    {
+      "name": "tool_extract_contacts_and_links",
+      "tier": "free_native",
+      "requires_api_key": false,
+      "read_only": true
+    },
+    {
+      "name": "tool_estimate_tokens_and_cost",
+      "tier": "free_native",
+      "requires_api_key": false,
+      "read_only": true
+    },
+    {
+      "name": "tool_generate_deterministic_hash",
+      "tier": "free_native",
+      "requires_api_key": false,
+      "read_only": true
+    }
+  ]
+}

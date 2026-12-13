@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "ssg-tool-store": {
+      "command": "python",
+      "args": ["-m", "src.server.app"],
+      "cwd": "/absolute/path/to/ssg-agent-tool-store",
+      "env": { "PYTHONPATH": "/absolute/path/to/ssg-agent-tool-store" }
+    }
+  }
+}

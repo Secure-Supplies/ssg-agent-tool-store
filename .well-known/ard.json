@@ -1,0 +1,32 @@
+{
+  "entries": [
+    {
+      "identifier": "urn:air:securesupplies.us:tool-store:mcp",
+      "displayName": "SSG Agent Tool Store (MCP server)",
+      "type": "application/mcp-server-card+json",
+      "description": "Eight free read-only MCP tools. Self-hosted: clone and run.",
+      "data": {
+        "name": "SSG-Agent-Tool-Store",
+        "version": "1.0.0",
+        "repository": {
+          "url": "https://github.com/Secure-Supplies/ssg-agent-tool-store",
+          "source": "github"
+        }
+      },
+      "capabilities": [
+        "tool_extract_url_metadata",
+        "tool_clean_and_chunk_text",
+        "tool_validate_and_format_json",
+        "tool_parse_public_rss_feed",
+        "tool_clean_tracking_url",
+        "tool_extract_contacts_and_links",
+        "tool_estimate_tokens_and_cost",
+        "tool_generate_deterministic_hash"
+      ],
+      "representativeQueries": [
+        "Free MCP tools with no API key",
+        "Clean tracking parameters from a link"
+      ]
+    }
+  ]
+}
