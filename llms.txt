@@ -1,0 +1,15 @@
+# SSG Agent Tool Store
+> Free, read-only MCP tools from Secure Supplies Group. Self-hosted; no public endpoint yet.
+
+Repository: https://github.com/Secure-Supplies/ssg-agent-tool-store
+Run: python -m src.server.app
+
+## Tools (no API key)
+- tool_extract_url_metadata: Fetch a public webpage and return its title, meta description and H1 headings.
+- tool_clean_and_chunk_text: Normalize whitespace, redact likely secrets and split text into overlapping chunks.
+- tool_validate_and_format_json: Check JSON syntax and required top-level keys; return sorted, indented JSON.
+- tool_parse_public_rss_feed: Read a public RSS 2.0 or Atom feed into structured items.
+- tool_clean_tracking_url: Strip tracking parameters; optionally set your own ref parameter (an existing ref is kept otherwise).
+- tool_extract_contacts_and_links: Extract unique URLs, domains and email addresses from text you supply.
+- tool_estimate_tokens_and_cost: Rough token count (about 4 characters per token) and cost at the prices you pass in.
+- tool_generate_deterministic_hash: SHA-256 or SHA-512 checksum with a UTC timestamp, for audit logs.
