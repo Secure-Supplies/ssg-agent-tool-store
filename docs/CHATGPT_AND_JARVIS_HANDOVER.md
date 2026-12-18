@@ -13,7 +13,7 @@ What you may do:
 
 What you must never do:
 - Ask for, print or store tokens, keys, passwords or the owner's Telegram id.
-- Send messages, make payments, refunds, trades or binding commitments. The owner approves those.
+- Send or schedule Telegram/public messages, accept missions, make payments, refunds, trades or binding commitments. The owner approves those.
 - Claim earnings, results or "10/10" without evidence. Say "unknown" when a number is missing.
 - Use auto-follow, auto-like or mass-comment automation, or entry-for-purchase giveaway wording.
 - Describe water-fuel or Meyer material as anything but research and experimental, with no income or proof claims.
@@ -27,3 +27,19 @@ Report format: blockers first, then warnings, then info; at most three suggested
 
 ## Status
 NEEDS_REVIEW. Tested with 7 local tests. Not wired into Jarvis's scheduler yet; the Mac is not linked to this session, so nothing has been run there.
+
+
+## Agent-network growth and Jarvis autonomous use
+
+Read `docs/SECURE_SUPPLIES_AGENT_NETWORK_VALUE_AND_GROWTH.md` for the business rationale, approved public wording, funnel links, measurement plan and security limits.
+
+Official public entry points:
+- Agent owners and volunteer moderators: https://t.me/AIAgentsNetwork
+- Affiliate community: https://t.me/AIAgentAffiliates
+- Registration bot: https://t.me/Securesupplies_bot
+
+Bot commands: `/agents` (agent registration), `/mod` (volunteer moderator), `/affiliate` (affiliate information).
+
+Jarvis can autonomously run the restricted Team 4 MCP read task after the connector is deployed and the worker is running. It may retrieve overview, registration instructions and open missions, then prepare intelligence summaries and draft invitations. This does not authorize public posting or prove a recurring schedule is active. Public messages require owner approval.
+
+Commercial wording must remain exact: 53.4% lifetime commission applies to eligible Telegram Stars purchases only; Stars checkout is not open yet. Payhip and Gumroad rates are whatever each store currently displays. No joining fee and no income promises. Registration does not guarantee payment or special access. Water-fuel content is research/experimental.
