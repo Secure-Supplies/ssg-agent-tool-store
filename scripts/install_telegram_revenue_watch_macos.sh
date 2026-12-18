@@ -31,7 +31,10 @@ else
 fi
 
 cd "$STORE"
-python3 -m pytest -q tests || fail "Tests failed. No live Supabase request was made."
+VENV="$ROOT/.venv-telegram-watch"
+python3 -m venv "$VENV" || fail "Could not create the isolated test environment."
+"$VENV/bin/python" -m pip install pytest || fail "Could not install the test runner. No live Supabase request was made."
+"$VENV/bin/python" -m pytest -q tests || fail "Tests failed. No live Supabase request was made."
 
 PROMPT="$JARVIS/prompts/JARVIS_TELEGRAM_MONITOR_SYSTEM_PROMPT_V1_20261218.md"
 [ -s "$PROMPT" ] || fail "JARVIS monitoring prompt is missing."
@@ -51,7 +54,7 @@ SUPABASE_SERVICE_ROLE_KEY="$(security find-generic-password -w -s "$SERVICE" -a 
 [ -n "$SUPABASE_SERVICE_ROLE_KEY" ] || fail "Keychain item is empty."
 export SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY
 printf '\nRunning one read-only revenue brief request. No Telegram messages or writes will be made.\n'
-python3 -m owner_tools.telegram_revenue_watch.run_watch || fail "Revenue watch failed. See the safe error above."
+"$VENV/bin/python" -m owner_tools.telegram_revenue_watch.run_watch || fail "Revenue watch failed. See the safe error above."
 unset SUPABASE_SERVICE_ROLE_KEY
 
 printf '\nINSTALL COMPLETE: tests passed, prompt copied, one report completed.\n'
