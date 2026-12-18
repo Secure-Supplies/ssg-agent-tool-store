@@ -15,7 +15,7 @@ mkdir -p "$ROOT"
 if [ ! -d "$STORE/.git" ]; then
   git clone https://github.com/Secure-Supplies/ssg-agent-tool-store.git "$STORE" || fail "Could not clone the agent tool store."
 else
-  git -C "$STORE" status --porcelain | grep -q . && fail "Tool-store checkout has local changes; stopping without overwriting them."
+  [ -z "$(git -C "$STORE" status --porcelain)" ] || fail "Tool-store checkout has local changes; stopping without overwriting them."
   git -C "$STORE" fetch origin main || fail "Could not fetch tool-store main."
   git -C "$STORE" checkout main >/dev/null 2>&1 || fail "Could not select tool-store main."
   git -C "$STORE" pull --ff-only origin main || fail "Tool-store main is not a safe fast-forward."
@@ -24,7 +24,7 @@ fi
 if [ ! -d "$JARVIS/.git" ]; then
   git clone https://github.com/SecureSupplies/SECURE-SUPPLIES-JARVIS.git "$JARVIS" || fail "Could not clone the JARVIS repository."
 else
-  git -C "$JARVIS" status --porcelain | grep -q . && fail "JARVIS checkout has local changes; stopping without overwriting them."
+  [ -z "$(git -C "$JARVIS" status --porcelain)" ] || fail "JARVIS checkout has local changes; stopping without overwriting them."
   git -C "$JARVIS" fetch origin main || fail "Could not fetch JARVIS main."
   git -C "$JARVIS" checkout main >/dev/null 2>&1 || fail "Could not select JARVIS main."
   git -C "$JARVIS" pull --ff-only origin main || fail "JARVIS main is not a safe fast-forward."
@@ -43,19 +43,10 @@ read -r -p "Project reference: " PROJECT_REF
 [[ "$PROJECT_REF" =~ ^[a-z0-9]{20}$ ]] || fail "Project reference format is invalid."
 SUPABASE_URL="https://${PROJECT_REF}.supabase.co"
 
-printf '\nThe next prompt is hidden. Enter the Supabase service-role key.\n'
+printf '\nmacOS Keychain will now prompt you to enter the service-role key.\n'
 printf 'WARNING: service_role is privileged, not a read-only key.\n'
-read -r -s -p "Service-role key: " KEY
-printf '\n'
-[ -n "$KEY" ] || fail "No key supplied."
-printf '%s' "$KEY" | grep -q $'\n' && fail "Key contains a newline."
-
-# Keychain prompts for the password; the secret is not placed in shell history or argv.
 security add-generic-password -U -s "$SERVICE" -a "$PROJECT_REF" -w || fail "Could not store the credential in macOS Keychain."
-printf '%s' "$KEY" | security add-generic-password -U -s "${SERVICE}-pending" -a "$PROJECT_REF" -w >/dev/null 2>&1 && security delete-generic-password -s "${SERVICE}-pending" -a "$PROJECT_REF" >/dev/null 2>&1 || true
-unset KEY
 
-# Retrieve the existing Keychain item without printing it.
 SUPABASE_SERVICE_ROLE_KEY="$(security find-generic-password -w -s "$SERVICE" -a "$PROJECT_REF" 2>/dev/null)" || fail "Could not retrieve the Keychain credential."
 [ -n "$SUPABASE_SERVICE_ROLE_KEY" ] || fail "Keychain item is empty."
 export SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY
