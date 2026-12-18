@@ -1,58 +1,107 @@
-import json, threading
+import json
+import threading
+import urllib.error
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from owner_tools.telegram_revenue_watch import run_watch
 
-BRIEF = {"products_active": 0, "products_deliverable": 0, "orders_30d": 0, "refunds_30d": 0, "stars_30d": 0,
-         "posts_queued": 16, "last_post_at": "2999-01-01T00:00:00+00:00", "members_latest": {"a": 5, "b": 6}}
+import pytest
 
+from owner_tools.telegram_revenue_watch import run_watch as rw
 
-class H(BaseHTTPRequestHandler):
-    seen = {}
-    def do_POST(self):
-        H.seen["path"] = self.path
-        H.seen["auth"] = self.headers.get("authorization")
-        body = json.dumps(BRIEF).encode()
-        self.send_response(200); self.send_header("content-type", "application/json"); self.end_headers()
-        self.wfile.write(body)
-    def log_message(self, *a): pass
+GOOD = {"products_active": 0, "products_deliverable": 0, "orders_30d": 0, "refunds_30d": 0,
+        "stars_30d": 0, "posts_queued": 16, "last_post_at": "2999-01-01T00:00:00+00:00",
+        "members_latest": {"a": 5, "b": 6}}
 
 
-def test_fetch_brief_calls_rpc_with_key():
+def serve(status=200, body=None, location=None):
+    class H(BaseHTTPRequestHandler):
+        seen = {}
+
+        def do_POST(self):
+            H.seen["path"], H.seen["auth"] = self.path, self.headers.get("authorization")
+            data = body if body is not None else json.dumps(GOOD).encode()
+            self.send_response(status)
+            if location:
+                self.send_header("location", location)
+            self.send_header("content-type", "application/json")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *a):
+            pass
+
     srv = HTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    out = run_watch.fetch_brief(f"http://127.0.0.1:{srv.server_port}", "k")
+    return srv, H, f"http://127.0.0.1:{srv.server_port}"
+
+
+def test_project_url_exact_host_only():
+    assert rw.project_url("abcdefghij1234") == "https://abcdefghij1234.supabase.co"
+    for bad in ("", "evil.com/x", "ABCDEFGHIJ", "a b", "short", "abc.def.ghi.jk"):
+        with pytest.raises(rw.BriefError):
+            rw.project_url(bad)
+
+
+def test_fetch_calls_rpc_with_key():
+    srv, H, url = serve()
+    out = rw.fetch_brief(url, "k")
     srv.shutdown()
     assert out["posts_queued"] == 16
     assert H.seen["path"] == "/rest/v1/rpc/tg_revenue_brief" and H.seen["auth"] == "Bearer k"
 
 
+def test_redirect_is_refused():
+    srv, _, url = serve(status=302, location="http://127.0.0.1:1/steal")
+    with pytest.raises(rw.BriefError):
+        rw.fetch_brief(url, "k")
+    srv.shutdown()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [b"not json", b"[]", b"{}", json.dumps({**GOOD, "posts_queued": "x"}).encode(),
+     json.dumps({**GOOD, "stars_30d": -1}).encode(),
+     json.dumps({**GOOD, "members_latest": {"a": "5"}}).encode(),
+     b"x" * (rw.MAX_BYTES + 10)],
+    ids=["not-json", "list", "empty", "bad-int", "negative", "bad-members", "too-large"],
+)
+def test_malformed_responses_rejected(body):
+    srv, _, url = serve(body=body)
+    with pytest.raises(rw.BriefError):
+        rw.fetch_brief(url, "k")
+    srv.shutdown()
+
+
 def test_main_requires_env(monkeypatch, capsys):
-    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    monkeypatch.delenv("SUPABASE_PROJECT_REF", raising=False)
     monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)
-    assert run_watch.main() == 2
-    assert "Set SUPABASE_URL" in capsys.readouterr().out
+    assert rw.main() == 2
+    assert "Set SUPABASE_PROJECT_REF" in capsys.readouterr().out
 
 
-def test_main_rejects_non_https(monkeypatch):
-    monkeypatch.setenv("SUPABASE_URL", "http://example.com")
+def test_main_rejects_bad_ref(monkeypatch):
+    monkeypatch.setenv("SUPABASE_PROJECT_REF", "evil.com")
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "k")
-    assert run_watch.main() == 2
+    assert rw.main() == 2
 
 
 def test_main_reports_and_never_prints_key(monkeypatch, capsys):
-    monkeypatch.setenv("SUPABASE_URL", "https://x.supabase.co")
+    monkeypatch.setenv("SUPABASE_PROJECT_REF", "abcdefghij1234")
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "SECRETKEY123")
-    monkeypatch.setattr(run_watch, "fetch_brief", lambda u, k: BRIEF)
-    assert run_watch.main() == 0
+    monkeypatch.setattr(rw, "fetch_brief", lambda u, k: GOOD)
+    assert rw.main() == 0
     out = capsys.readouterr().out
     assert "[BLOCKER]" in out and "Mr Donatelli" in out and "SECRETKEY123" not in out
 
 
-def test_main_handles_network_error(monkeypatch, capsys):
-    import urllib.error
-    monkeypatch.setenv("SUPABASE_URL", "https://x.supabase.co")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "k")
-    def boom(u, k): raise urllib.error.URLError("down")
-    monkeypatch.setattr(run_watch, "fetch_brief", boom)
-    assert run_watch.main() == 1
-    assert "unknown" in capsys.readouterr().out
+@pytest.mark.parametrize("exc", [urllib.error.URLError("down"), rw.BriefError("bad"), TimeoutError()])
+def test_main_handles_errors_without_leaking(monkeypatch, capsys, exc):
+    monkeypatch.setenv("SUPABASE_PROJECT_REF", "abcdefghij1234")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "SECRETKEY123")
+
+    def boom(u, k):
+        raise exc
+
+    monkeypatch.setattr(rw, "fetch_brief", boom)
+    assert rw.main() == 1
+    out = capsys.readouterr().out
+    assert "unknown" in out and "SECRETKEY123" not in out

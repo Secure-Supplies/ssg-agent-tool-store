@@ -1,12 +1,11 @@
-"""Run the Secure Supplies Telegram revenue watch once.
+"""Run the Telegram revenue watch once and print a plain report.
 
-Credentials are read from process environment and never printed:
-  SUPABASE_URL
-  SUPABASE_SERVICE_ROLE_KEY
-
-SECURITY: service_role is a privileged Supabase credential. This script only
-calls tg_revenue_brief(), but the credential itself is NOT read-only.
-Prefer a dedicated least-privilege database identity before production use.
+Environment (never put these in a file or in git):
+  SUPABASE_PROJECT_REF         the exact project reference; only https://<ref>.supabase.co is allowed
+  SUPABASE_SERVICE_ROLE_KEY    server-side key; keep it in the macOS Keychain or shell env
+Read-only: it only calls the database function tg_revenue_brief().
+Hardening: exact host, https only, redirects refused, response shape checked, key never printed.
+Usage: python3 -m owner_tools.telegram_revenue_watch.run_watch
 """
 from __future__ import annotations
 
@@ -15,78 +14,88 @@ import os
 import re
 import sys
 import urllib.error
-import urllib.parse
 import urllib.request
 
 from .analyze import analyze, spoken_summary
 
-MAX_RESPONSE_BYTES = 1_000_000
-PROJECT_REF_RE = re.compile(r"^[a-z0-9]{20}$")
+_REF = re.compile(r"^[a-z0-9]{10,40}$")
+_NUMERIC = ("products_active", "products_deliverable", "orders_30d", "refunds_30d",
+            "stars_30d", "posts_queued")
+MAX_BYTES = 64 * 1024
 
 
-class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise urllib.error.HTTPError(req.full_url, code, "Redirect refused", headers, fp)
+class BriefError(Exception):
+    """The brief could not be read or did not have the expected shape."""
 
 
-def validate_project_url(url: str) -> str:
-    parsed = urllib.parse.urlsplit(url)
-    if (
-        parsed.scheme != "https"
-        or not parsed.hostname
-        or not parsed.hostname.endswith(".supabase.co")
-        or parsed.username is not None
-        or parsed.password is not None
-        or parsed.port not in (None, 443)
-        or parsed.path not in ("", "/")
-        or parsed.query
-        or parsed.fragment
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):  # noqa: D401
+        raise BriefError("redirect refused")
+
+
+def project_url(ref: str) -> str:
+    if not _REF.fullmatch(ref or ""):
+        raise BriefError("bad project reference")
+    return f"https://{ref}.supabase.co"
+
+
+def validate_brief(data: object) -> dict:
+    if not isinstance(data, dict):
+        raise BriefError("response is not an object")
+    for k in _NUMERIC:
+        v = data.get(k)
+        if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+            raise BriefError(f"field {k} missing or invalid")
+    members = data.get("members_latest")
+    if not isinstance(members, dict) or not all(
+        isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in members.values()
     ):
-        raise ValueError("SUPABASE_URL must be the HTTPS URL of a Supabase project")
-    project_ref = parsed.hostname[:-len(".supabase.co")]
-    if not PROJECT_REF_RE.fullmatch(project_ref):
-        raise ValueError("SUPABASE_URL has an invalid Supabase project reference")
-    return f"https://{parsed.hostname}"
+        raise BriefError("members_latest invalid")
+    last = data.get("last_post_at")
+    if last is not None and not isinstance(last, str):
+        raise BriefError("last_post_at invalid")
+    return data
 
 
-def fetch_brief(url: str, key: str, timeout: int = 15) -> dict:
-    base_url = validate_project_url(url)
-    if not key or "\n" in key or "\r" in key:
-        raise ValueError("Supabase credential is missing or malformed")
+def fetch_brief(url: str, key: str, timeout: int = 15, opener=None) -> dict:
     req = urllib.request.Request(
-        base_url + "/rest/v1/rpc/tg_revenue_brief",
+        url.rstrip("/") + "/rest/v1/rpc/tg_revenue_brief",
         data=b"{}",
         method="POST",
-        headers={
-            "apikey": key,
-            "authorization": f"Bearer {key}",
-            "content-type": "application/json",
-            "accept": "application/json",
-        },
+        headers={"apikey": key, "authorization": f"Bearer {key}", "content-type": "application/json"},
     )
-    opener = urllib.request.build_opener(NoRedirectHandler)
-    with opener.open(req, timeout=timeout) as resp:
-        body = resp.read(MAX_RESPONSE_BYTES + 1)
-    if len(body) > MAX_RESPONSE_BYTES:
-        raise ValueError("Supabase response exceeded the 1 MB safety limit")
-    result = json.loads(body.decode("utf-8"))
-    if not isinstance(result, dict):
-        raise ValueError("Supabase returned an unexpected response shape")
-    return result
+    opener = opener or urllib.request.build_opener(_NoRedirect)
+    try:
+        with opener.open(req, timeout=timeout) as resp:  # noqa: S310 (host pinned by project_url)
+            raw = resp.read(MAX_BYTES + 1)
+    except OSError as exc:  # includes URLError, timeouts and connection resets
+        raise BriefError("network error") from exc
+    if len(raw) > MAX_BYTES:
+        raise BriefError("response too large")
+    try:
+        return validate_brief(json.loads(raw.decode("utf-8")))
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise BriefError("response is not valid JSON") from exc
 
 
 def main() -> int:
-    url = os.environ.get("SUPABASE_URL", "")
     key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+    if not key:
+        print("Set SUPABASE_PROJECT_REF and SUPABASE_SERVICE_ROLE_KEY in your environment.")
+        return 2
+    try:
+        url = project_url(os.environ.get("SUPABASE_PROJECT_REF", ""))
+    except BriefError:
+        print("Set SUPABASE_PROJECT_REF and SUPABASE_SERVICE_ROLE_KEY in your environment.")
+        return 2
     try:
         brief = fetch_brief(url, key)
-    except (urllib.error.URLError, ValueError, TimeoutError, OSError) as exc:
-        # Deliberately omit exception text: HTTP errors may contain request details.
-        print(f"Could not read the Telegram revenue brief ({type(exc).__name__}). Data is unknown.")
+    except (urllib.error.URLError, BriefError, TimeoutError, OSError) as exc:
+        print(f"Could not read the brief ({type(exc).__name__}). Data is unknown.")
         return 1
     findings = analyze(brief)
-    for finding in findings:
-        print(f"[{finding['level'].upper()}] {finding['text']}")
+    for f in findings:
+        print(f"[{f['level'].upper()}] {f['text']}")
     print(spoken_summary(findings))
     return 0
 
