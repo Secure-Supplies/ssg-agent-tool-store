@@ -1,9 +1,9 @@
 """Run the Telegram revenue watch once and print a plain report.
 
 Environment (never put these in a file or in git):
-  SUPABASE_PROJECT_REF         the exact project reference; only https://<ref>.supabase.co is allowed
-  SUPABASE_SERVICE_ROLE_KEY    server-side key; keep it in the macOS Keychain or shell env
-Read-only: it only calls the database function tg_revenue_brief().
+  SUPABASE_PROJECT_REF   the exact project reference; only https://<ref>.supabase.co is allowed
+  TG_BRIEF_KEY           your own read-only brief key (32+ chars); keep it in the macOS Keychain
+Read-only: it only calls the tg-brief function, which can return counts and nothing else.
 Hardening: exact host, https only, redirects refused, response shape checked, key never printed.
 Usage: python3 -m owner_tools.telegram_revenue_watch.run_watch
 """
@@ -59,10 +59,10 @@ def validate_brief(data: object) -> dict:
 
 def fetch_brief(url: str, key: str, timeout: int = 15, opener=None) -> dict:
     req = urllib.request.Request(
-        url.rstrip("/") + "/rest/v1/rpc/tg_revenue_brief",
+        url.rstrip("/") + "/functions/v1/tg-brief",
         data=b"{}",
         method="POST",
-        headers={"apikey": key, "authorization": f"Bearer {key}", "content-type": "application/json"},
+        headers={"x-brief-key": key, "content-type": "application/json"},
     )
     opener = opener or urllib.request.build_opener(_NoRedirect)
     try:
@@ -79,14 +79,14 @@ def fetch_brief(url: str, key: str, timeout: int = 15, opener=None) -> dict:
 
 
 def main() -> int:
-    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
-    if not key:
-        print("Set SUPABASE_PROJECT_REF and SUPABASE_SERVICE_ROLE_KEY in your environment.")
+    key = os.environ.get("TG_BRIEF_KEY", "")
+    if len(key) < 32:
+        print("Set SUPABASE_PROJECT_REF and TG_BRIEF_KEY in your environment.")
         return 2
     try:
         url = project_url(os.environ.get("SUPABASE_PROJECT_REF", ""))
     except BriefError:
-        print("Set SUPABASE_PROJECT_REF and SUPABASE_SERVICE_ROLE_KEY in your environment.")
+        print("Set SUPABASE_PROJECT_REF and TG_BRIEF_KEY in your environment.")
         return 2
     try:
         brief = fetch_brief(url, key)
