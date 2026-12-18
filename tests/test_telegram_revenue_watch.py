@@ -16,7 +16,7 @@ def brief(**kw):
 
 
 def codes(b):
-    return [f["code"] for f in analyze(b, NOW)]
+    return [finding["code"] for finding in analyze(b, NOW)]
 
 
 def test_healthy_brief_has_no_findings():
@@ -24,7 +24,7 @@ def test_healthy_brief_has_no_findings():
     assert "clear" in spoken_summary([])
 
 
-def test_current_real_state_is_blocked():
+def test_zero_products_is_blocker_and_zero_is_not_missing():
     b = brief(products_active=0, products_deliverable=0, orders_30d=0, stars_30d=0,
               posts_queued=16, members_latest={"a": 5, "b": 6})
     c = codes(b)
@@ -43,16 +43,27 @@ def test_queue_stale_and_refunds():
     assert {"queue-low", "posting-stale", "high-refunds"} <= set(c)
 
 
-def test_never_posted_is_stale():
-    assert "posting-stale" in codes(brief(last_post_at=None))
+def test_never_posted_is_reported_without_inventing_timestamp():
+    assert "posting-never-recorded" in codes(brief(last_post_at=None))
 
 
 def test_sorted_by_severity():
     b = brief(products_active=0, products_deliverable=0, stars_30d=0, posts_queued=0)
-    levels = [f["level"] for f in analyze(b, NOW)]
+    levels = [finding["level"] for finding in analyze(b, NOW)]
     assert levels == sorted(levels, key={"blocker": 0, "warning": 1, "info": 2}.get)
 
 
-def test_summary_leads_with_blocker_and_claims_no_earnings():
-    s = spoken_summary(analyze(brief(products_active=0, products_deliverable=0), NOW))
-    assert s.startswith("Mr Donatelli") and "No product is active" in s
+def test_summary_leads_with_blocker():
+    summary = spoken_summary(analyze(brief(products_active=0, products_deliverable=0), NOW))
+    assert summary.startswith("Mr Donatelli") and "No product is active" in summary
+
+
+def test_missing_metrics_are_unknown_not_zero():
+    findings = analyze({}, NOW)
+    found = {finding["code"] for finding in findings}
+    assert "products-unknown" in found
+    assert "queue-unknown" in found
+    assert "audience-unknown" in found
+    assert "stars-unknown" in found
+    assert "no-active-products" not in found
+    assert "no-stars" not in found
