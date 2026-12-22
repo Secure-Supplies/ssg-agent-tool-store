@@ -47,10 +47,11 @@ def validate_project_url(url: str) -> str:
     try:
         parsed = urllib.parse.urlsplit(url)
         host = parsed.hostname or ""
+        ref = host.removesuffix(".supabase.co")
         valid = (
             parsed.scheme == "https"
-            and _REF.fullmatch(host) is not None
-            and parsed.netloc == f"{host}.supabase.co"
+            and _REF.fullmatch(ref) is not None
+            and parsed.netloc == f"{ref}.supabase.co"
             and parsed.path in ("", "/")
             and not parsed.query
             and not parsed.fragment
@@ -59,7 +60,7 @@ def validate_project_url(url: str) -> str:
         valid = False
     if not valid:
         raise BriefError("unsafe project URL")
-    return f"https://{host}.supabase.co"
+    return f"https://{ref}.supabase.co"
 
 
 def validate_brief(data: object) -> dict:
