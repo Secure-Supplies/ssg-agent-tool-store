@@ -12,6 +12,12 @@ GOOD = {"products_active": 0, "products_deliverable": 0, "orders_30d": 0, "refun
         "members_latest": {"a": 5, "b": 6}}
 
 
+@pytest.fixture
+def local_origin(monkeypatch):
+    """Let transport tests use a loopback server; URL validation is tested separately."""
+    monkeypatch.setattr(rw, "validate_project_url", lambda url: url)
+
+
 def serve(status=200, body=None, location=None):
     class H(BaseHTTPRequestHandler):
         seen = {}
@@ -35,13 +41,13 @@ def serve(status=200, body=None, location=None):
 
 
 def test_project_url_exact_host_only():
-    assert rw.project_url("abcdefghij1234") == "https://abcdefghij1234.supabase.co"
+    assert rw.project_url("abcdefghijklmnopqrst") == "https://abcdefghijklmnopqrst.supabase.co"
     for bad in ("", "evil.com/x", "ABCDEFGHIJ", "a b", "short", "abc.def.ghi.jk"):
         with pytest.raises(rw.BriefError):
             rw.project_url(bad)
 
 
-def test_fetch_calls_rpc_with_key():
+def test_fetch_calls_rpc_with_key(local_origin):
     srv, H, url = serve()
     out = rw.fetch_brief(url, "k" * 40)
     srv.shutdown()
@@ -49,7 +55,7 @@ def test_fetch_calls_rpc_with_key():
     assert H.seen["path"] == "/functions/v1/tg-brief" and H.seen["key"] == "k" * 40
 
 
-def test_redirect_is_refused():
+def test_redirect_is_refused(local_origin):
     srv, _, url = serve(status=302, location="http://127.0.0.1:1/steal")
     with pytest.raises(rw.BriefError):
         rw.fetch_brief(url, "k" * 40)
@@ -64,7 +70,7 @@ def test_redirect_is_refused():
      b"x" * (rw.MAX_BYTES + 10)],
     ids=["not-json", "list", "empty", "bad-int", "negative", "bad-members", "too-large"],
 )
-def test_malformed_responses_rejected(body):
+def test_malformed_responses_rejected(local_origin, body):
     srv, _, url = serve(body=body)
     with pytest.raises(rw.BriefError):
         rw.fetch_brief(url, "k" * 40)
@@ -85,7 +91,7 @@ def test_main_rejects_bad_ref(monkeypatch):
 
 
 def test_main_reports_and_never_prints_key(monkeypatch, capsys):
-    monkeypatch.setenv("SUPABASE_PROJECT_REF", "abcdefghij1234")
+    monkeypatch.setenv("SUPABASE_PROJECT_REF", "abcdefghijklmnopqrst")
     monkeypatch.setenv("TG_BRIEF_KEY", "SECRETKEY123" + "x" * 30)
     monkeypatch.setattr(rw, "fetch_brief", lambda u, k: GOOD)
     assert rw.main() == 0
@@ -95,7 +101,7 @@ def test_main_reports_and_never_prints_key(monkeypatch, capsys):
 
 @pytest.mark.parametrize("exc", [urllib.error.URLError("down"), rw.BriefError("bad"), TimeoutError()])
 def test_main_handles_errors_without_leaking(monkeypatch, capsys, exc):
-    monkeypatch.setenv("SUPABASE_PROJECT_REF", "abcdefghij1234")
+    monkeypatch.setenv("SUPABASE_PROJECT_REF", "abcdefghijklmnopqrst")
     monkeypatch.setenv("TG_BRIEF_KEY", "SECRETKEY123" + "x" * 30)
 
     def boom(u, k):
